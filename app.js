@@ -23,6 +23,7 @@ function parseXMP(text, fname){
   for (const m of text.matchAll(/crs:(\w+)\s*=\s*"([^"]*)"/g)) attrs[m[1]] = m[2];
   for (const m of text.matchAll(/(?:^|[\s,{])(\w+)\s*=\s*(-?\d+(?:\.\d+)?)\s*,/g)) if(!(m[1] in attrs)) attrs[m[1]] = m[2]; // lrtemplate
   for (const k in NUM_MAP){ if(k in attrs && !isNaN(+attrs[k])){ s[NUM_MAP[k]] = +attrs[k]; found++; } }
+  if('Texture' in attrs && !isNaN(+attrs.Texture) && +attrs.Texture!==0){ s.clarity=Math.max(-100,Math.min(100,s.clarity+(+attrs.Texture)*0.6)); found++; } // approximation: no Texture tool
   BANDS.forEach((b,i)=>{
     if('HueAdjustment'+b in attrs){s.hue[i]=+attrs['HueAdjustment'+b];found++}
     if('SaturationAdjustment'+b in attrs){s.sat[i]=+attrs['SaturationAdjustment'+b];found++}
