@@ -93,7 +93,8 @@ uniform vec4 view; uniform vec2 cvs; uniform float sharp, sharpR;
 uniform sampler2D img; uniform sampler2D crv; uniform sampler3D lut;
 uniform float exposure,contrast,highlights,shadows,whites,blacks,temp,tint,vibrance,saturation,clarity,dehaze,vignette,grain,grainSize,lutAmt,lutN;
 uniform vec4 split; uniform vec4 mg; uniform float bal; uniform float hueB[8],satB[8],lumB[8];
-uniform vec2 dim; uniform float useLut, useCurve;
+uniform vec2 dim; uniform float useLut, useCurve, rawBase; uniform float bkx[12], bky[12];
+float baseC(float x){ x=clamp(x,0.,1.); float r=bky[11]; for(int i=0;i<11;i++){ if(x<=bkx[i+1]){ float t=(x-bkx[i])/max(1e-5,bkx[i+1]-bkx[i]); r=mix(bky[i],bky[i+1],smoothstep(0.,1.,t)*0.35+t*0.65); break; } } return r; }
 const vec3 LW=vec3(0.2126,0.7152,0.0722);
 vec3 hsv2rgb(vec3 c){ vec3 p=abs(fract(c.xxx+vec3(0.,2./3.,1./3.))*6.-3.); return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y); }
 vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.); vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)); vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r)); float d=q.x-min(q.w,q.y); float e=1e-10; return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x); }
@@ -104,6 +105,7 @@ void main(){
   vec2 q=(uv-0.5)*view.xy+0.5+view.zw;
   if(q.x<0.||q.x>1.||q.y<0.||q.y>1.){ o=vec4(0.04,0.04,0.04,1.); return; }
   vec3 c=texture(img,q).rgb;
+  if(rawBase>0.5){ c=vec3(baseC(c.r),baseC(c.g),baseC(c.b)); float bl=lum(c); c=max(mix(vec3(bl),c,1.0),0.); }
   if(sharp>0.){ vec2 px=view.xy/cvs*sharpR; vec3 b=(texture(img,q+vec2(px.x,0.)).rgb+texture(img,q-vec2(px.x,0.)).rgb+texture(img,q+vec2(0.,px.y)).rgb+texture(img,q-vec2(0.,px.y)).rgb)*0.25; c+=(c-b)*sharp*0.018; c=max(c,0.); }
   // exposure (linear light)
   if(exposure!=0.){ c=pow(c,vec3(2.2))*exp2(exposure); c=pow(clamp(c,0.,8.),vec3(1./2.2)); }
@@ -216,7 +218,7 @@ class Engine {
   resize(w,h){ this.canvas.width=w; this.canvas.height=h; }
   /* src: ImageBitmap, or {w,h,half:Uint16Array RGBA half floats} (RAW) */
   setImage(src){
-    const gl=this.gl; this.w=src.w||src.width; this.h=src.h||src.height;
+    const gl=this.gl; this.isRawSrc=!!src.half; this.w=src.w||src.width; this.h=src.h||src.height;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,this.tex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false); gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
     if(src.half) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,this.w,this.h,0,gl.RGBA,gl.HALF_FLOAT,src.half);
@@ -229,6 +231,7 @@ class Engine {
     const gl=this.gl,u=this.u; const cw=this.canvas.width, ch=this.canvas.height; gl.viewport(0,0,cw,ch); gl.useProgram(this.prog);
     const f=(k,v)=>gl.uniform1f(u[k],v);
     view=view||[1,1,0,0];
+    gl.uniform1f(u.rawBase,this.isRawSrc?1:0); gl.uniform1fv(u.bkx,[0,0.075,0.09,0.11,0.13,0.17,0.25,0.40,0.55,0.65,0.75,1]); gl.uniform1fv(u.bky,[0,0,0.034,0.083,0.15,0.25,0.41,0.65,0.81,0.89,0.93,1]);
     gl.uniform4f(u.view,view[0],view[1],view[2],view[3]); gl.uniform2f(u.cvs,cw,ch); f('sharp',s.sharp||0); f('sharpR',s.sharpR||1);
     ['exposure','contrast','highlights','shadows','whites','blacks','temp','tint','vibrance','saturation','clarity','dehaze','vignette','grain','grainSize'].forEach(k=>f(k,s[k]));
     gl.uniform4f(u.split,s.shH,s.shS,s.hiH,s.hiS); gl.uniform4f(u.mg,s.midH,s.midS,s.glH,s.glS); f('bal',s.bal);
